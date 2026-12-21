@@ -33,19 +33,19 @@ $expect = static function (bool $condition, string $message): void {
 };
 
 $configuration = new Configuration();
-$expect($configuration->getHost() === 'https://app.qubrics.com/api/v1', 'Mailbox defaults to the Qubrics host');
+$expect($configuration->getHost() === 'https://api.qubrics.com/v1', 'Mailbox defaults to the Qubrics host');
 $expect(
-    $configuration->getHostSettings()[0]['url'] === 'https://app.qubrics.com/api/v1',
+    $configuration->getHostSettings()[0]['url'] === 'https://api.qubrics.com/v1',
     'Server settings use the Qubrics host'
 );
-$expect($configuration->getUserAgent() === 'OpenAPI-Generator/3.0.0/PHP', 'User agent identifies version 3.0.0');
+$expect($configuration->getUserAgent() === 'OpenAPI-Generator/4.0.0/PHP', 'User agent identifies version 4.0.0');
 $expect(InstalledVersions::getRootPackage()['name'] === 'qubrics/mailbox', 'Composer exposes qubrics/mailbox');
 $expect(InstalledVersions::isInstalled('qubrics/core'), 'Composer installs Qubrics core');
 
 $api = ClientFactory::createMailboxAPIApi('smx_mbx_fixture');
 $request = $api->mailboxGetConnectionRequest();
 $expect(
-    (string) $request->getUri() === 'https://app.qubrics.com/api/v1/mailbox/connection',
+    (string) $request->getUri() === 'https://api.qubrics.com/v1/mailbox/connection',
     'Connection request uses the Qubrics URL'
 );
 $expect(
@@ -53,7 +53,7 @@ $expect(
     'Existing mailbox credentials authenticate'
 );
 $expect(
-    $request->getHeaderLine('User-Agent') === 'OpenAPI-Generator/3.0.0/PHP',
+    $request->getHeaderLine('User-Agent') === 'OpenAPI-Generator/4.0.0/PHP',
     'Generated requests carry the package version'
 );
 $override = ClientFactory::createMailboxAPIApi('smx_mbx_fixture', 'https://custom.fixture.test/api/v1');
@@ -64,7 +64,7 @@ $expect(
 );
 
 $oauth = ClientFactory::createMailboxAPIApiWithAccessToken('oauth.fixture');
-$expect($oauth->getConfig()->getHost() === 'https://app.qubrics.com/api/v1', 'OAuth factories use the Qubrics default');
+$expect($oauth->getConfig()->getHost() === 'https://api.qubrics.com/v1', 'OAuth factories use the Qubrics default');
 $oauthOverride = ClientFactory::createMailboxAPIApiWithAccessToken(
     'oauth.fixture',
     'https://custom.fixture.test/api/v1'
@@ -112,5 +112,11 @@ foreach ([[], ['X-Project' => 'fixture']] as $headers) {
 }
 $omitted = ObjectSerializer::sanitizeForSerialization(new UpdateMailboxDraft(['expected_revision' => 1]));
 $expect(!property_exists($omitted, 'custom_headers'), 'Omitted custom headers remain omitted');
+
+$expect(
+    class_exists(\Qubrics\Mailbox\Realtime\EventStream::class)
+        && \Qubrics\Mailbox\Realtime\EventStream::DEFAULT_URL === 'wss://app.qubrics.com/api/v1/mailbox/events',
+    'The hand-written realtime client ships in the package'
+);
 
 fwrite(STDOUT, "Mailbox public contract passed\n");
