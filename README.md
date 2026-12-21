@@ -21,7 +21,7 @@ Run this command only after
 Until then, retain your existing Composer constraint.
 
 ```bash
-composer require qubrics/mailbox:^3.0
+composer require qubrics/mailbox:^4.0
 ```
 
 Before upgrading from 2.x, read the [Mailbox 3.0 migration guide](https://github.com/qubrics/qubrics-sdk/blob/main/packages/php/UPGRADING-3.0.md) for changes-response return types, the distinct thread-message list response, and operation-specific metadata getter/setter types. Update typed wrappers and manually constructed metadata. If you use 1.x, apply the [PHP 2.0 migration guide](https://github.com/qubrics/qubrics-sdk/blob/main/packages/php/UPGRADING.md) first.
@@ -56,6 +56,39 @@ Use `mailboxUploadAttachment()` to upload bytes and pass the returned `blob_id` 
 
 `mailboxStreamEvents()` exposes the Mailbox SSE endpoint for clients that want live `message.received` events.
 
+## Live events over a WebSocket
+
+`EventStream` opens one WebSocket for one mailbox, a list of mailboxes or every mailbox the credential can read, and yields events from a blocking iterator. Its credential needs `mailbox.read`.
+
+```php
+use Qubrics\Mailbox\Realtime\Event;
+use Qubrics\Mailbox\Realtime\EventStream;
+use Qubrics\Mailbox\Realtime\SubscriptionError;
+use Qubrics\Mailbox\Realtime\SyncRequired;
+
+$stream = new EventStream(
+    token: getenv('QUBRICS_MAILBOX_KEY'),
+    mailboxIds: null, // null follows every readable mailbox, including later ones
+    eventTypes: ['message.received'], // null receives every type
+);
+
+foreach ($stream as $frame) {
+    if ($frame instanceof Event) {
+        echo $frame->id, ' ', $frame->eventType, ' ', $frame->data->getMailboxId(), PHP_EOL;
+    } elseif ($frame instanceof SyncRequired) {
+        // Missed events could not be replayed: catch up with mailboxGetChanges().
+    } elseif ($frame instanceof SubscriptionError) {
+        // The earlier subscription stays in force.
+    }
+}
+```
+
+- The stream reconnects by itself with jittered backoff and resubscribes with the last event id it saw, so the server replays what was missed. Delivery is at least once; deduplicate on `$frame->id`.
+- A restart close (1012) reconnects at once. A slow-client close (4008) or a dropped connection backs off first.
+- A revoked or expired credential (close code 4001), a protocol error, or an upgrade refused with a client error such as 401 or 403 stops the stream with `RealtimeException`. A 429 waits for `Retry-After`, then retries.
+- `$stream->subscribe(mailboxIds: [...], eventTypes: [...])` replaces the subscription whole. `$stream->close()` ends the iteration.
+- Pass `lastEventId:` to resume from an id stored by an earlier process.
+
 ## OAuth access tokens
 
 `ClientFactory::createMailboxAPIApiWithAccessToken($accessToken)` accepts a bare token or a callable returning one. Every API group factory has the same `WithAccessToken` variant. Providers run on each request and retry; your application owns token storage and refresh coordination. OAuth clients do not follow redirects.
@@ -76,7 +109,7 @@ Nonempty Qubrics values take precedence over `SENDMUX_API_KEY` and
 ## Features
 
 - Validates `smx_mbx_` keys, `smx_int_` keys or scoped `smx_agent_` tokens before configuring the client.
-- Uses `https://app.qubrics.com/api/v1` by default.
+- Uses `https://api.qubrics.com/v1` by default.
 - Adds retry and rate-limit backoff behaviour through `qubrics/core`.
 - Covers mailbox identity, folders, messages, attachments, submissions, threads, quota, usage, and event streams.
 - Includes generated models for Mailbox API requests and responses.
