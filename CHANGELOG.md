@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.1 (2026-12-23)
+
+### Fixed
+
+- Connect the event stream of `mailboxStreamEvents()` to `https://app.qubrics.com/api/v1` on the default host. It failed with 404 because `https://api.qubrics.com/v1` does not serve live events. If you restrict outbound traffic by host, allow both hosts.
+
 ## 4.0.0 (2026-12-21)
 
 ### Breaking changes
